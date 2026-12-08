@@ -1,0 +1,9 @@
+django>=5.0,<5.2
+python-dotenv>=1.0.0
+requests>=2.31.0
+google-genai>=0.1.0
+openai>=1.0.0
+cryptography>=41.0.0
+gunicorn>=21.2.0
+whitenoise>=6.6.0
+

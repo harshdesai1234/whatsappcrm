@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp AI Receptionist &amp; Campaign CRM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+
+<body class="h-screen flex flex-col overflow-hidden bg-[#f8fafc] font-sans text-slate-900">
+
+  <!-- TOP APP BAR (Agentyne Format) -->
+  <header
+    style="background: radial-gradient(circle at top right, #fde4e4 0%, #ffffff 35%); border-bottom: 1px solid #e2e8f0; border-top: 4px solid #E10600;"
+    class="text-[#0f172a] px-6 py-3 flex items-center justify-between shadow-sm shrink-0">
+    <div class="flex items-center gap-3">
+      <div style="background:#E10600;"
+        class="w-9 h-9 rounded-[10px] text-white flex items-center justify-center font-bold text-lg shadow-sm">
+        💬
+      </div>
+      <div>
+        <h1 class="font-bold text-base tracking-tight text-[#0f172a] flex items-center gap-2">
+          WhatsApp Receptionist
+          <span style="background:#fef2f2;color:#E10600;border:1px solid #fca5a5;"
+            class="text-[11px] px-2.5 py-0.5 rounded-full font-semibold">
+            {% if config.access_token %}Cloud API Connected{% else %}Demo / Sandbox Mode{% endif %}
+          </span>
+        </h1>
+        <p class="text-xs text-[#64748b]">{{ config.business_display_name }} • Agentyne ASOC</p>
+      </div>
+    </div>
+
+    <!-- Navigation & Mode Selector -->
+    <div class="flex items-center gap-3">
+      <div class="bg-slate-100 p-1 rounded-lg flex text-xs font-semibold border border-slate-200">
+        <button id="btnTabInbox" onclick="switchMainTab('inbox')"
+          class="px-3 py-1.5 rounded-md bg-white text-red-600 shadow-sm transition">
+          📥 Live Inbox &amp; AI Drafts
+        </button>
+        <button id="btnTabKanban" onclick="switchMainTab('kanban')"
+          class="px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition">
+          📋 Enquiry &amp; Dispatch Board
+        </button>
+        <button id="btnTabCampaigns" onclick="switchMainTab('campaigns')"
+          class="px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition">
+          🚀 Outbound Campaigns
+        </button>
+      </div>
+
+      <div class="h-6 w-[1px] bg-slate-200"></div>
+
+      <!-- Quick Autonomous / Manual Mode Selector -->
+      <div class="bg-slate-100 p-1 rounded-lg flex text-xs font-semibold border border-slate-200">
+        <button type="button" id="waBtnAutoMode" onclick="setAutonomousMode(true)"
+          class="px-2.5 py-1 rounded-md transition {% if config.is_autonomous_mode %}bg-red-600 text-white shadow-sm{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+          🤖 Autonomous
+        </button>
+        <button type="button" id="waBtnManualMode" onclick="setAutonomousMode(false)"
+          class="px-2.5 py-1 rounded-md transition {% if not config.is_autonomous_mode %}bg-amber-500 text-white shadow-sm{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+          🛡️ Manual
+        </button>
+      </div>
+
+      <!-- Settings & Business Brain Modal Button -->
+      <button onclick="openConfigModal()"
+        class="bg-white hover:bg-red-50 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg border border-red-200 flex items-center gap-1.5 shadow-sm">
+        <span>🧠</span> AI Knowledge &amp; Settings
+      </button>
+
+      <form method="post" action="{% url 'accounts:logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="text-xs text-slate-500 hover:text-slate-800 font-medium">Logout</button>
+      </form>
+    </div>
+  </header>
+
+  <!-- MAIN APP CONTAINER -->
+  <main class="flex-1 flex overflow-hidden">
+
+    <!-- ── TAB 1: LIVE INBOX & AI RECEPTIONIST ──────────────────────────────── -->
+    <div id="tabContentInbox" class="flex-1 flex w-full h-full">
+
+      <!-- LEFT SIDEBAR: LEAD CONVERSATION QUEUE -->
+      <aside class="w-80 bg-white border-r border-slate-200 flex flex-col shrink-0">
+        <div class="p-3 bg-[#f0f2f5] border-b border-slate-200 space-y-2">
+          <input type="text" id="leadSearchInput" onkeyup="filterLeadList()"
+            placeholder="Search customer, phone or order..."
+            class="w-full text-xs px-3 py-2 bg-white rounded-lg border border-slate-300 focus:outline-none focus:border-[#008069]">
+
+          <div class="flex gap-1.5 text-xs overflow-x-auto custom-scroll pb-1">
+            <button onclick="filterByStage('all')"
+              class="px-2.5 py-1 bg-[#008069] text-white rounded-full font-medium shrink-0">All ({{ total_chats }})</button>
+            <button onclick="filterByStage('qualified')"
+              class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-full shrink-0">Qualified</button>
+            <button onclick="filterByStage('escalated')"
+              class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-full shrink-0">Escalated</button>
+            <button onclick="filterByStage('won')"
+              class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-full shrink-0">Won</button>
+          </div>
+        </div>
+
+        <!-- Chat List -->
+        <div class="flex-1 overflow-y-auto custom-scroll divide-y divide-slate-100" id="leadsListContainer">
+          {% for l in leads %}
+          <div onclick="selectLead('{{ l.id }}')" id="leadCard-{{ l.id }}" data-stage="{{ l.stage }}"
+            data-name="{{ l.contact_name }}" data-company="{{ l.company_name }}" data-phone="{{ l.phone_number }}"
+            data-last-msg="{{ l.messages.last.body|default:'' }}"
+            class="lead-card p-3 cursor-pointer hover:bg-slate-50 transition flex gap-3 border-l-4 {% if forloop.first %}bg-[#f0f2f5] border-[#00a884]{% else %}bg-white border-transparent{% endif %}">
+            <div
+              class="w-10 h-10 rounded-full {% cycle 'bg-amber-500' 'bg-indigo-500' 'bg-rose-500' 'bg-teal-600' %} text-white flex items-center justify-center font-bold text-xs shrink-0">
+              {{ l.contact_name|slice:":2"|upper }}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex justify-between items-baseline mb-0.5">
+                <h3 class="font-bold text-xs text-slate-900 truncate">{{ l.contact_name }}</h3>
+                <span class="text-[10px] text-slate-400">{{ l.updated_at|date:"h:i A" }}</span>
+              </div>
+              <p class="text-xs text-slate-600 truncate">{{ l.company_name|default:l.phone_number }}</p>
+              <div class="flex items-center gap-1.5 mt-1">
+                {% if l.stage == 'escalated' %}
+                <span class="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded">⚠️ Escalated</span>
+                {% elif l.stage == 'qualified' %}
+                <span
+                  class="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">Qualified</span>
+                {% elif l.stage == 'negotiation' %}
+                <span
+                  class="text-[9px] bg-purple-100 text-purple-800 font-bold px-1.5 py-0.5 rounded">Negotiation</span>
+                {% elif l.stage == 'won' %}
+                <span class="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">🏆 Closed
+                  Won</span>
+                {% else %}
+                <span class="text-[9px] bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded">New Lead</span>
+                {% endif %}
+                <span class="text-[9px] text-slate-500 truncate">{{ l.cargo_or_service_type|truncatechars:20 }}</span>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </aside>
+
+      <!-- CENTER: LIVE WHATSAPP CHAT THREAD -->
+      <section class="flex-1 flex flex-col bg-[#efeae2] relative">
+        <!-- Thread Header -->
+        <div class="bg-[#f0f2f5] px-4 py-2.5 border-b border-slate-300 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div id="threadAvatar"
+              class="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center font-bold text-xs">
+              MK
+            </div>
+            <div>
+              <h2 id="threadName" class="font-bold text-xs text-slate-900">Mahesh Kamat</h2>
+              <div class="flex items-center gap-2 text-[11px] text-slate-500">
+                <span class="text-emerald-600 font-medium">● WhatsApp Connected</span>
+                <span>•</span>
+                <span id="threadPhone">+919448199201</span>
+                <span>•</span>
+                <span id="threadLocation"></span>
+                <span id="threadLocation"></span>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="requestAiDraft()"
+              class="bg-white hover:bg-slate-100 text-[#008069] text-xs font-semibold px-3 py-1.5 rounded border border-slate-300 shadow-sm flex items-center gap-1.5">
+              <span>⚡</span> Regenerate AI Draft
+            </button>
+          </div>
+        </div>
+
+        <!-- Chat Bubble Log -->
+        <div id="chatMessages" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-3">
+          {% for l in leads %}
+          {% if forloop.first %}
+          {% for m in l.messages.all %}
+          {% if m.direction == 'inbound' %}
+          <div class="flex items-start max-w-[80%]">
+            <div
+              class="bg-white p-3 rounded-lg rounded-tl-none shadow-sm text-xs leading-relaxed text-slate-800 border border-slate-100">
+              <p class="font-bold text-[#008069] text-[10px] mb-0.5">{{ l.contact_name }}</p>
+              <p>{{ m.body }}</p>
+              <span class="text-[9px] text-slate-400 block text-right mt-1">{{ m.created_at|date:"h:i A" }}</span>
+            </div>
+          </div>
+          {% else %}
+          <div class="flex items-start justify-end">
+            <div
+              class="bg-[#d9fdd3] p-3 rounded-lg rounded-tr-none shadow-sm text-xs leading-relaxed text-slate-800 max-w-[80%] border border-emerald-100">
+              <div class="flex items-center justify-between text-[10px] text-emerald-800 font-semibold mb-0.5">
+                <span>{% if m.is_ai_generated %}🤖 AI Receptionist{% else %}👤 Agent Reply{% endif %}</span>
+                <span class="text-[9px] bg-emerald-200 text-emerald-900 px-1 rounded">Dispatched</span>
+              </div>
+              <p>{{ m.body }}</p>
+              <div class="flex justify-end items-center gap-1 text-[9px] text-emerald-700 mt-1">
+                <span>{{ m.created_at|date:"h:i A" }}</span>
+                <span class="text-blue-500 font-bold">✓✓</span>
+              </div>
+            </div>
+          </div>
+          {% endif %}
+          {% endfor %}
+          {% endif %}
+          {% endfor %}
+        </div>
+
+        <!-- AI SMART COPILOT DRAFT BANNER -->
+        <div class="bg-emerald-50 border-t-2 border-emerald-500 p-3 shadow-inner">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+              <span>✨</span> AI Receptionist Draft (OpenAI &amp; Business Guardrails)
+            </span>
+            <span id="aiConfidenceBadge"
+              class="text-[10px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded font-medium">Confidence: 96%</span>
+          </div>
+          <div id="aiDraftBox"
+            class="bg-white p-2.5 rounded border border-emerald-200 text-xs text-slate-800 leading-relaxed font-sans min-h-[40px]">
+            Click "Regenerate AI Draft" or select a conversation to preview an AI reply.
+          </div>
+          <div class="flex justify-between items-center mt-2.5">
+            <div class="flex items-center gap-2 text-xs text-slate-500">
+              <span class="text-amber-600 font-semibold">Autonomous Auto-send:</span>
+              <span id="waModeBadge"
+                class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-mono font-bold text-[11px]">
+                {% if config.is_autonomous_mode %}Autonomous Mode{% else %}Manual Review Mode{% endif %}
+              </span>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="insertDraftIntoInput()"
+                class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded border border-slate-300">
+                ✏️ Edit Draft
+              </button>
+              <button onclick="sendAiDraftNow()"
+                class="px-4 py-1.5 bg-[#008069] hover:bg-[#00705a] text-white text-xs font-bold rounded shadow-sm flex items-center gap-1.5">
+                <span>🚀</span> Send Now via WhatsApp
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Manual Input Box -->
+        <div class="p-3 bg-[#f0f2f5] border-t border-slate-300 flex items-center gap-2">
+          <input type="text" id="chatInput" placeholder="Type a message or press Tab to use AI draft..."
+            class="flex-1 text-xs py-2 px-3 bg-white rounded-lg border border-slate-300 focus:outline-none focus:border-[#008069]">
+          <button onclick="sendManualMessage()"
+            class="bg-[#008069] hover:bg-[#00705a] text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm">
+            Send ➤
+          </button>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: CRM CUSTOMER CARD -->
+      <aside class="w-80 bg-white border-l border-slate-200 flex flex-col shrink-0 overflow-y-auto custom-scroll">
+        <div class="p-4 border-b border-slate-100 text-center bg-slate-50">
+          <div
+            class="w-12 h-12 rounded-full bg-amber-500 text-white flex items-center justify-center font-bold text-sm mx-auto mb-2 shadow">
+            MK
+          </div>
+          <h3 id="crmLeadName" class="font-bold text-xs text-slate-900">Mahesh Kamat</h3>
+          <p id="crmLeadCompany" class="text-[11px] text-slate-500">Kamat Furniture Mart</p>
+          <div
+            class="mt-2 inline-flex items-center gap-1 text-[11px] bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded-full">
+            <span>Stage:</span>
+            <span id="crmLeadStage">Qualified</span>
+          </div>
+        </div>
+
+        <div class="p-4 space-y-4 text-xs">
+          <div>
+            <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[10px] mb-2">Deal Information</h4>
+            <div class="space-y-2 text-slate-700">
+              <div class="flex justify-between py-1 border-b border-slate-100">
+                <span class="text-slate-400">Phone:</span>
+                <span id="crmLeadPhone" class="font-mono font-medium">+919448199201</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100">
+                <span class="text-slate-400">Inquiry / Service:</span>
+                <span id="crmLeadCargo" class="font-semibold text-slate-800 text-right">{{ active_lead.cargo_or_service_type|default:"General Inquiry" }}</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100">
+                <span class="text-slate-400">Est. Value:</span>
+                <span class="font-bold text-emerald-600">—</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100">
+                <span class="text-slate-400">Origin:</span>
+                <span class="bg-slate-100 px-1 rounded text-[10px]">Inbound WhatsApp</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-blue-50 border border-blue-200 rounded-lg p-3">
+            <h4 class="font-bold text-blue-900 flex items-center gap-1 text-[11px] mb-1">
+              <span>🧠</span> Business Knowledge Guardrails
+            </h4>
+            <p class="text-blue-800 text-[10px] leading-relaxed">
+              Replies follow your AI Knowledge &amp; Brain rules and escalate sensitive requests.
+            </p>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- ── TAB 2: ENQUIRY & DISPATCH TABLE VIEW ────────────────────────────── -->
+    <div id="tabContentKanban" class="hidden flex-1 overflow-y-auto p-6 bg-slate-50">
+      <div class="max-w-5xl mx-auto bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50/60">
+          <div>
+            <h2 class="font-bold text-sm text-slate-900">📋 Active Enquiries &amp; Dispatch Queue</h2>
+            <p class="text-[11px] text-slate-500">Live WhatsApp freight inquiries, quotes, and escalated claims in one
+              view.</p>
+          </div>
+          <button onclick="switchMainTab('inbox')"
+            class="px-3 py-1.5 bg-[#008069] text-white rounded-lg text-xs font-semibold hover:bg-[#00705a]">
+            Open Live Inbox
+          </button>
+        </div>
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+              <th class="py-3 px-4 font-bold">Customer</th>
+              <th class="py-3 px-4 font-bold">Inquiry / Service / Ref</th>
+              <th class="py-3 px-4 font-bold">Stage</th>
+              <th class="py-3 px-4 font-bold">Est. Value</th>
+              <th class="py-3 px-4 font-bold text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for l in leads %}
+            <tr class="{% if l.stage == 'escalated' %}hover:bg-red-50/30{% else %}hover:bg-slate-50/80{% endif %}">
+              <td class="py-3 px-4 font-bold text-slate-900">
+                {{ l.contact_name }}
+                {% if l.stage == 'escalated' %}
+                <span class="ml-1 text-[10px] bg-red-100 text-red-800 px-1.5 py-0.5 rounded">Urgent</span>
+                {% elif l.stage == 'qualified' %}
+                <span class="ml-1 text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">Qualified</span>
+                {% endif %}
+                <span class="block font-normal text-[10px] text-slate-400">{{ l.updated_at|timesince }} ago</span>
+              </td>
+              <td class="py-3 px-4 text-slate-600">
+                {{ l.cargo_or_service_type|default:l.company_name|default:l.phone_number }}
+              </td>
+              <td class="py-3 px-4">
+                <select onchange="updateLeadStage('{{ l.id }}', this.value)"
+                  class="px-2 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-white text-slate-700 focus:outline-none focus:border-[#008069]">
+                  <option value="new" {% if l.stage == 'new' %}selected{% endif %}>New Lead</option>
+                  <option value="qualified" {% if l.stage == 'qualified' %}selected{% endif %}>Qualified</option>
+                  <option value="negotiation" {% if l.stage == 'negotiation' %}selected{% endif %}>Negotiation</option>
+                  <option value="escalated" {% if l.stage == 'escalated' %}selected{% endif %}>Escalated</option>
+                  <option value="won" {% if l.stage == 'won' %}selected{% endif %}>Won</option>
+                </select>
+              </td>
+              <td
+                class="py-3 px-4 {% if l.stage == 'escalated' %}text-red-600 font-semibold{% else %}text-slate-700 font-medium{% endif %}">
+                {% if l.estimated_deal_value %}₹{{ l.estimated_deal_value }}{% elif l.stage == 'escalated' %}Urgent{% else %}—{% endif %}
+              </td>
+              <td class="py-3 px-4 text-right">
+                <button onclick="selectLead('{{ l.id }}'); switchMainTab('inbox')"
+                  class="{% if l.stage == 'escalated' %}text-red-600{% else %}text-[#008069]{% endif %} font-semibold hover:underline">
+                  {% if l.stage == 'escalated' %}Review Now{% else %}View Chat{% endif %}
+                </button>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="5" class="py-6 text-center text-slate-400 text-xs">No active enquiries yet.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── TAB 3: OUTBOUND CAMPAIGN AGENT ──────────────────────────────────── -->
+    <div id="tabContentCampaigns" class="hidden flex-1 overflow-y-auto p-6 bg-slate-50 custom-scroll">
+      <div id="campaignListView" class="max-w-4xl mx-auto space-y-6">
+
+        <!-- Header & Action -->
+        <div class="flex justify-between items-center">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">WhatsApp Outbound Campaigns</h2>
+            <p class="text-xs text-slate-500">Broadcast pre-approved templates or AI follow-up sequences to your
+              contacts.</p>
+          </div>
+          <button onclick="launchNewCampaign()"
+            class="bg-[#008069] hover:bg-[#00705a] text-white text-xs font-bold px-4 py-2 rounded-lg shadow-sm flex items-center gap-1.5">
+            <span>🚀</span> Launch New Campaign
+          </button>
+        </div>
+
+        <!-- Campaign Stats Cards -->
+        <div class="grid grid-cols-4 gap-4 text-center">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <span class="text-xs text-slate-500 block">Total Broadcasts</span>
+            <span class="text-xl font-bold text-slate-900">142</span>
+          </div>
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <span class="text-xs text-slate-500 block">Delivery Rate</span>
+            <span class="text-xl font-bold text-emerald-600">98.2%</span>
+          </div>
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <span class="text-xs text-slate-500 block">Read Rate</span>
+            <span class="text-xl font-bold text-blue-600">86.4%</span>
+          </div>
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <span class="text-xs text-slate-500 block">Inbound Reply Rate</span>
+            <span class="text-xl font-bold text-amber-600">28.5%</span>
+          </div>
+        </div>
+
+        <!-- Recent Campaigns Table -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3 border-b border-slate-200 font-bold text-xs text-slate-800">
+            Recent Broadcast Campaigns
+          </div>
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="p-3">Campaign Name</th>
+                <th class="p-3">Template</th>
+                <th class="p-3">Recipients</th>
+                <th class="p-3">Delivered</th>
+                <th class="p-3">Replied</th>
+                <th class="p-3">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-slate-700">
+              {% for c in campaigns %}
+              <tr class="hover:bg-slate-50 cursor-pointer"
+                onclick="viewCampaignDetails('{{ c.name|escapejs }}', '{{ c.template_name|default:'custom_broadcast'|escapejs }}', '{{ c.total_recipients|default:0 }}', '{{ c.delivered_count|default:0 }}', '{{ c.replied_count|default:0 }}', '{{ c.status|default:'Active'|title|escapejs }}', '{{ c.message_content|default:''|escapejs }}')">
+                <td class="p-3 font-semibold text-[#008069] hover:underline">{{ c.name }}</td>
+                <td class="p-3 font-mono text-[11px]">{{ c.template_name|default:"custom_broadcast" }}</td>
+                <td class="p-3">{{ c.total_recipients|default:0 }}</td>
+                <td class="p-3 text-emerald-600 font-semibold">{{ c.delivered_count|default:0 }}</td>
+                <td class="p-3 text-amber-600 font-semibold">{{ c.replied_count|default:0 }}</td>
+                <td class="p-3"><span
+                    class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded text-[10px] font-bold">{{ c.status|default:"Active"|title }}</span>
+                </td>
+              </tr>
+              {% empty %}
+              <tr>
+                <td colspan="6" class="p-6 text-center text-slate-400 text-xs">No broadcast campaigns yet. Click <b>🚀
+                    Launch New Campaign</b> above to create one.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+
+      <!-- Inline Campaign Details View -->
+      <div id="campaignDetailsView" class="hidden max-w-4xl mx-auto space-y-5">
+        <div
+          class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex justify-between items-center border-t-4 border-t-[#E10600]">
+          <div>
+            <h2 id="cdName" class="text-lg font-bold text-slate-900"></h2>
+            <div class="text-[11px] font-semibold text-slate-400 mt-0.5 flex items-center gap-1.5">
+              <button onclick="closeCampaignDetailsModal()" class="hover:text-[#E10600] uppercase">CAMPAIGNS</button>
+              <span class="text-[#E10600]">&gt;</span>
+              <span class="uppercase text-slate-600">DETAILS</span>
+            </div>
+          </div>
+          <button onclick="closeCampaignDetailsModal()"
+            class="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold">
+            ← Back to Campaigns
+          </button>
+        </div>
+
+        <div class="grid grid-cols-4 gap-4">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <span class="text-xs text-slate-500 block">Total Leads</span>
+            <span id="cdRecipients" class="text-2xl font-bold text-slate-900 mt-1 block">0</span>
+          </div>
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <span class="text-xs text-slate-500 block">Delivered</span>
+            <span id="cdDelivered" class="text-2xl font-bold text-emerald-600 mt-1 block">0</span>
+          </div>
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <span class="text-xs text-slate-500 block">Replied</span>
+            <span id="cdReplied" class="text-2xl font-bold text-amber-600 mt-1 block">0</span>
+          </div>
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <span class="text-xs text-slate-500 block">Template</span>
+            <span id="cdTpl" class="text-sm font-mono font-bold text-slate-800 mt-2 block truncate"></span>
+          </div>
+        </div>
+
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex justify-between items-center">
+          <div>
+            <div class="font-bold text-xs text-emerald-900 flex items-center gap-1.5">
+              <span>✓</span> Campaign Status: <span id="cdStatus"></span>
+            </div>
+            <p class="text-[11px] text-emerald-700 mt-0.5">WhatsApp messages were dispatched to the selected leads.</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+          <h3 class="font-bold text-xs text-slate-800 mb-2">Broadcast Message</h3>
+          <div id="cdMsg"
+            class="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ── MODAL: AI KNOWLEDGE & BUSINESS BRAIN ──────────────────────────────── -->
+  <div id="configModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 bg-white border-b border-slate-200 flex justify-between items-start">
+        <div class="flex items-start gap-2.5">
+          <span class="text-xl mt-0.5">🧠</span>
+          <div>
+            <h3 class="font-bold text-sm text-slate-900">AI Knowledge &amp; Business Brain</h3>
+            <p class="text-[11px] text-slate-500">Teach the AI what your business does interactively, or paste raw
+              notes/pitch decks.</p>
+          </div>
+        </div>
+        <button onclick="closeConfigModal()"
+          class="text-slate-400 hover:text-slate-600 text-lg font-bold">&times;</button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="px-5 pt-2.5 bg-slate-50/70 border-b border-slate-200 flex gap-2 text-xs">
+        <button type="button" id="waTabLearnBtn" onclick="waSwitchModalTab('learn')"
+          class="px-3.5 py-2 font-bold rounded-t-lg border border-b-0 border-slate-200 bg-white text-slate-900 -mb-px">
+          🧠 Learn &amp; Knowledge
+        </button>
+        <button type="button" id="waTabTemplatesBtn" onclick="waSwitchModalTab('templates')"
+          class="px-3.5 py-2 font-semibold rounded-t-lg text-slate-500 hover:text-slate-800">
+          📋 Create Template
+        </button>
+        <button type="button" id="waTabSettingsBtn" onclick="waSwitchModalTab('settings')"
+          class="px-3.5 py-2 font-semibold rounded-t-lg text-slate-500 hover:text-slate-800">
+          ⚙️ WhatsApp &amp; Dispatch Settings
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto custom-scroll space-y-4 text-xs">
+        <!-- TAB 1: LEARN & KNOWLEDGE -->
+        <div id="waTabLearn" class="space-y-4">
+          <div
+            class="px-3.5 py-2.5 rounded-lg border border-slate-200 bg-slate-50/60 flex justify-between items-center">
+            <div class="flex items-center gap-2 text-slate-700">
+              <span>🧠</span>
+              <span><strong>Business Brain in Memory:</strong> <span id="waBrainMemoryStatus">Knowledge loaded ({{ config.services_offered|length }} chars)</span></span>
+            </div>
+            <button type="button" onclick="waClearPromptText()"
+              class="text-red-600 font-semibold underline hover:text-red-700">Clear Brain</button>
+          </div>
+
+          <div>
+            <div class="font-bold text-slate-800 mb-2">Learn from</div>
+            <div class="flex gap-2">
+              <button type="button" id="waModePromptBtn" onclick="waSwitchLearnMode('prompt')"
+                class="px-3.5 py-1.5 rounded-full font-bold bg-slate-900 text-white text-xs">
+                T Prompt
+              </button>
+              <button type="button" id="waModePdfBtn" onclick="waSwitchLearnMode('pdf')"
+                class="px-3.5 py-1.5 rounded-full font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs">
+                📄 PDF / Text
+              </button>
+            </div>
+          </div>
+
+          <div id="waLearnModePrompt">
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="block font-bold text-slate-700">What the Receptionist Needs to Know</label>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="waClearPromptText()"
+                  class="px-2.5 py-1 text-[11px] font-semibold rounded border border-red-200 text-red-600 hover:bg-red-50">
+                  🗑️ Clear
+                </button>
+                <button type="button" onclick="waInsertSamplePrompt()"
+                  class="px-2.5 py-1 text-[11px] font-semibold rounded border border-slate-200 text-slate-600 hover:bg-slate-50">
+                  📋 Load General Template
+                </button>
+                <button type="button" onclick="waStructureNotes()"
+                  class="px-2.5 py-1 text-[11px] font-semibold rounded border border-blue-200 text-blue-600 hover:bg-blue-50">
+                  ⚡ Summarize &amp; Structure
+                </button>
+              </div>
+            </div>
+            <textarea id="cfgServices" rows="8" oninput="waUpdateCharCount()"
+              placeholder="Paste your company knowledge, services, pricing, FAQs, and safety guardrails here..."
+              class="w-full p-2.5 border border-slate-300 rounded-lg leading-relaxed text-xs">{{ config.services_offered }}</textarea>
+            <div class="flex justify-between items-center mt-1 text-[11px] text-slate-500">
+              <span>The WhatsApp AI Receptionist references these exact notes when answering customer messages.</span>
+              <span id="waNotesCharCount">{{ config.services_offered|length }} characters</span>
+            </div>
+          </div>
+
+          <div id="waLearnModePdf"
+            class="hidden border-2 border-dashed border-slate-300 rounded-lg p-6 text-center bg-slate-50/50">
+            <p class="font-semibold text-slate-700 mb-1">Upload a Rate Card or Policy Document (.txt / .csv)</p>
+            <p class="text-[11px] text-slate-500 mb-3">Text from the file will be loaded directly into the AI Brain
+              prompt.</p>
+            <input type="file" id="waKnowledgeFile" accept=".txt,.csv,.md" onchange="waLoadFileIntoBrain(this)"
+              class="text-xs">
+          </div>
+        </div>
+
+        <!-- TAB 1.5: CREATE TEMPLATE -->
+        <div id="waTabTemplates" class="hidden space-y-4">
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-slate-800">Create Campaign Template</span>
+              <span class="text-[11px] text-slate-500">Saved templates appear in Outbound Campaigns</span>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Template Name</label>
+              <input id="waTplNameInput" type="text" placeholder="e.g. dental_promo_2026"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono focus:outline-none focus:border-[#008069]" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Input Type</label>
+              <div class="grid grid-cols-2 gap-2.5">
+                <label id="waTplSrcCustomCard" onclick="waSetTplSource('custom')"
+                  class="flex items-center gap-2 p-2.5 border border-[#008069] bg-emerald-50/40 rounded-lg cursor-pointer">
+                  <input id="waTplSrcCustom" type="radio" name="waTplSource" value="custom" checked
+                    class="accent-[#008069]" />
+                  <span class="font-semibold text-slate-800">✍️ Type Your Own</span>
+                </label>
+                <label id="waTplSrcPdfCard" onclick="waSetTplSource('pdf')"
+                  class="flex items-center gap-2 p-2.5 border border-slate-200 rounded-lg cursor-pointer">
+                  <input id="waTplSrcPdf" type="radio" name="waTplSource" value="pdf" class="accent-[#008069]" />
+                  <span class="font-semibold text-slate-800">📄 Upload PDF</span>
+                </label>
+              </div>
+              <div id="waTplPdfBox" class="hidden mt-2">
+                <input type="file" accept=".pdf,.txt" onchange="waLoadModalTemplatePdf(this)"
+                  class="block w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-slate-200 file:text-slate-700" />
+              </div>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Template Message</label>
+              <textarea id="waTplMsgInput" rows="4" placeholder="Hi {name}, ..."
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-[#008069]"></textarea>
+            </div>
+            <div class="flex justify-end">
+              <button type="button" onclick="waSaveModalTemplate()"
+                class="px-4 py-1.5 rounded-lg bg-[#008069] hover:bg-[#00705a] text-white font-bold">💾 Save
+                Template</button>
+            </div>
+          </div>
+          <div>
+            <div class="font-bold text-slate-700 mb-2">Saved Templates</div>
+            <div id="waModalSavedTemplatesList" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: WHATSAPP & DISPATCH SETTINGS -->
+        <div id="waTabSettings" class="hidden space-y-4">
+          <div class="p-3.5 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-blue-900">1-Click WhatsApp Business Login</div>
+              <div class="text-[11px] text-blue-700">Connect your WhatsApp Business Account without copying tokens
+                manually.</div>
+            </div>
+            <button type="button" onclick="launchEmbeddedSignup()"
+              class="px-3.5 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166fe5] text-white font-bold text-xs shrink-0 shadow-sm">
+              Connect with Facebook
+            </button>
+          </div>
+          <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+            <div class="font-bold text-slate-800">🔐 OTP Verification API (For Your App / Website)</div>
+            <div class="text-[11px] text-slate-600">
+              POST JSON <code
+                class="bg-white px-1.5 py-0.5 rounded border border-slate-200">{"phone": "91...", "otp": "123456"}</code>
+              to
+              <code class="bg-white px-1.5 py-0.5 rounded border border-slate-200">/whatsapp/api/send-otp/</code> with
+              header <code
+                class="bg-white px-1.5 py-0.5 rounded border border-slate-200">X-API-Key: wh_secret_verify_token_2026</code>.
+            </div>
+            <div class="flex gap-2">
+              <input id="waTestOtpPhone" type="text" placeholder="916364348585"
+                class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono" />
+              <button type="button" onclick="sendTestOtp()"
+                class="px-3 py-1.5 rounded-lg bg-[#008069] hover:bg-[#00705a] text-white font-bold text-xs">Send Test
+                OTP</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">Operational dispatch settings for meeting links, autonomous sending
+            hours, and safety buffers.</p>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Sender Display Name (Signature):</label>
+              <input type="text" id="cfgDisplayName" value="{{ config.business_display_name }}"
+                class="w-full p-2 border border-slate-300 rounded focus:border-[#008069] outline-none">
+              <p class="text-[10px] text-slate-400 mt-1">Name and company shown on outbound messages and sign-off.</p>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Link (Calendar, Website, or Resource URL):</label>
+              <input type="text" id="cfgBookingLink" value="" placeholder="https://calendly.com/..."
+                class="w-full p-2 border border-slate-300 rounded focus:border-[#008069] outline-none">
+              <p class="text-[10px] text-slate-400 mt-1">Inserted when the AI invites leads to click a link or schedule.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Auto-Reply Delay Buffer (seconds):</label>
+            <input type="number" id="cfgDelaySeconds" value="15" min="0"
+              class="w-full p-2 border border-slate-300 rounded focus:border-[#008069] outline-none">
+            <p class="text-[10px] text-slate-400 mt-1">Window to edit or cancel a reply before autonomous dispatch.</p>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Autonomous Sending Schedule:</label>
+            <div class="grid grid-cols-4 gap-2">
+              <select id="cfgSchedule" class="p-2 border border-slate-300 rounded bg-white">
+                <option value="24_7">24/7 — any time</option>
+                <option value="business_hours">Business hours</option>
+                <option value="after_hours">After hours</option>
+              </select>
+              <input type="time" id="cfgStartTime" value="09:00" class="p-2 border border-slate-300 rounded">
+              <input type="time" id="cfgEndTime" value="18:00" class="p-2 border border-slate-300 rounded">
+              <select id="cfgTimezone" class="p-2 border border-slate-300 rounded bg-white">
+                <option value="Asia/Kolkata">Asia/Kolkata</option>
+                <option value="America/New_York">America/New_York</option>
+                <option value="UTC">UTC</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <label class="font-semibold text-slate-700">Max automatic replies per thread before human must
+              intervene:</label>
+            <input type="number" id="cfgMaxReplies" value="3" min="1"
+              class="w-20 p-1.5 border border-slate-300 rounded text-center">
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">WhatsApp Phone Number ID</label>
+              <input type="text" id="cfgPhoneId" value="{{ config.phone_number_id|default:'' }}"
+                placeholder="From Meta Developer App"
+                class="w-full p-2 border border-slate-300 rounded font-mono text-[11px]">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Permanent Access Token</label>
+              <input type="password" id="cfgToken" value="{{ config.access_token|default:'' }}" placeholder="EAAG..."
+                class="w-full p-2 border border-slate-300 rounded font-mono text-[11px]">
+            </div>
+          </div>
+
+          <details class="text-xs border border-slate-200 rounded-lg p-2.5 bg-slate-50/50">
+            <summary class="font-semibold text-slate-600 cursor-pointer select-none">Additional Pricing &amp; Guardrail
+              Overrides (Optional)</summary>
+            <div class="mt-2.5 space-y-2.5">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Pricing Rules &amp; Consultation</label>
+                <textarea id="cfgPricing" rows="2"
+                  class="w-full p-2 border border-slate-300 rounded leading-relaxed bg-white">{{ config.pricing_model_details }}</textarea>
+              </div>
+              <div>
+                <label class="block font-bold text-red-700 mb-1">🛡️ Safety Guardrails &amp; What NOT to Promise</label>
+                <textarea id="cfgGuardrails" rows="3"
+                  class="w-full p-2 border border-red-300 rounded bg-red-50/30 leading-relaxed">{{ config.guardrails_and_faqs }}</textarea>
+              </div>
+            </div>
+          </details>
+
+          <div class="flex items-center gap-2 pt-2">
+            <input type="checkbox" id="cfgAutonomous" {% if config.is_autonomous_mode %}checked{% endif %}>
+            <label for="cfgAutonomous" class="font-semibold text-slate-800">Enable Autonomous WhatsApp Replies
+              (Dispatches automatically within guardrails)</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeConfigModal()"
+          class="px-4 py-2 border border-slate-300 rounded text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>
+        <button onclick="saveConfig()"
+          class="px-4 py-2 bg-[#008069] text-white rounded text-xs font-bold hover:bg-[#00705a]">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let activeLeadId = "{{ leads.first.id|default:'1' }}";
+
+    function switchMainTab(tab) {
+      document.getElementById('tabContentInbox').classList.add('hidden');
+      document.getElementById('tabContentKanban').classList.add('hidden');
+      document.getElementById('tabContentCampaigns').classList.add('hidden');
+
+      const btnInbox = document.getElementById('btnTabInbox');
+      const btnKanban = document.getElementById('btnTabKanban');
+      const btnCamp = document.getElementById('btnTabCampaigns');
+
+      [btnInbox, btnKanban, btnCamp].forEach(b => {
+        b.className = 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition';
+      });
+
+      if (tab === 'inbox') {
+        document.getElementById('tabContentInbox').classList.remove('hidden');
+        btnInbox.className = 'px-3 py-1.5 rounded-md bg-white text-red-600 shadow-sm transition';
+      } else if (tab === 'kanban') {
+        document.getElementById('tabContentKanban').classList.remove('hidden');
+        btnKanban.className = 'px-3 py-1.5 rounded-md bg-white text-red-600 shadow-sm transition';
+      } else {
+        document.getElementById('tabContentCampaigns').classList.remove('hidden');
+        btnCamp.className = 'px-3 py-1.5 rounded-md bg-white text-red-600 shadow-sm transition';
+      }
+    }
+
+    function selectLead(id) {
+      activeLeadId = id;
+      document.querySelectorAll('.lead-card').forEach(c => {
+        c.classList.remove('bg-[#f0f2f5]', 'border-[#00a884]');
+        c.classList.add('bg-white', 'border-transparent');
+      });
+      const card = document.getElementById('leadCard-' + id);
+      if (card) {
+        card.classList.remove('bg-white', 'border-transparent');
+        card.classList.add('bg-[#f0f2f5]', 'border-[#00a884]');
+        document.getElementById('threadName').innerText = card.getAttribute('data-name');
+        document.getElementById('crmLeadName').innerText = card.getAttribute('data-name');
+        document.getElementById('threadPhone').innerText = card.getAttribute('data-phone');
+        document.getElementById('crmLeadPhone').innerText = card.getAttribute('data-phone');
+        document.getElementById('crmLeadCompany').innerText = card.getAttribute('data-company') || card.getAttribute('data-phone');
+      }
+      refreshActiveChat(true);
+      requestAiDraft();
+    }
+
+    function insertDraftIntoInput() {
+      const draft = document.getElementById('aiDraftBox').innerText.trim();
+      document.getElementById('chatInput').value = draft;
+      document.getElementById('chatInput').focus();
+    }
+
+    function sendAiDraftNow() {
+      const draft = document.getElementById('aiDraftBox').innerText.trim();
+      sendMessage(draft, true);
+    }
+
+    function sendManualMessage() {
+      const input = document.getElementById('chatInput');
+      if (!input.value.trim()) return;
+      sendMessage(input.value.trim(), false);
+      input.value = '';
+    }
+
+    function sendMessage(text, isAi) {
+      fetch("{% url 'whatsapp_crm:api_send_message' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
+        body: JSON.stringify({ lead_id: activeLeadId, body: text, is_ai: isAi })
+      })
+        .then(r => r.json())
+        .then(data => {
+          if (data.status === 'success') {
+            appendMessageBubble(text, isAi, data.created_at);
+          }
+        });
+    }
+
+    function appendMessageBubble(text, isAi, timeStr) {
+      const container = document.getElementById('chatMessages');
+      const bubble = document.createElement('div');
+      bubble.className = 'flex items-start justify-end';
+      bubble.innerHTML = `
+        <div class="bg-[#d9fdd3] p-3 rounded-lg rounded-tr-none shadow-sm text-xs leading-relaxed text-slate-800 max-w-[80%] border border-emerald-100">
+          <div class="flex items-center justify-between text-[10px] text-emerald-800 font-semibold mb-0.5">
+            <span>${isAi ? '🤖 AI Receptionist' : '👤 Agent Reply'}</span>
+            <span class="text-[9px] bg-emerald-200 text-emerald-900 px-1 rounded">Dispatched</span>
+          </div>
+          <p>${text}</p>
+          <div class="flex justify-end items-center gap-1 text-[9px] text-emerald-700 mt-1">
+            <span>${timeStr || 'Just now'}</span>
+            <span class="text-blue-500 font-bold">✓✓</span>
+          </div>
+        </div>
+      `;
+      container.appendChild(bubble);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function requestAiDraft() {
+      document.getElementById('aiDraftBox').innerText = 'Generating reply using business brain & guardrails...';
+      fetch(`{% url 'whatsapp_crm:api_generate_draft' %}?lead_id=${activeLeadId}`)
+        .then(r => r.json())
+        .then(data => {
+          if (data.status === 'success') {
+            document.getElementById('aiDraftBox').innerText = data.draft.reply || 'No draft generated';
+            if (data.draft.action === 'escalate') {
+              document.getElementById('aiConfidenceBadge').innerText = '⚠️ Flagged for Human Escalation';
+              document.getElementById('aiConfidenceBadge').className = 'text-[10px] text-red-700 bg-red-100 px-2 py-0.5 rounded font-bold';
+            } else {
+              document.getElementById('aiConfidenceBadge').innerText = `Confidence: 96% (${data.draft.source})`;
+              document.getElementById('aiConfidenceBadge').className = 'text-[10px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded font-medium';
+            }
+          }
+        });
+    }
+
+    function openConfigModal() { document.getElementById('configModal').classList.remove('hidden'); }
+    function closeConfigModal() { document.getElementById('configModal').classList.add('hidden'); }
+
+    function saveConfig() {
+      const payload = {
+        business_display_name: document.getElementById('cfgDisplayName').value,
+        phone_number_id: document.getElementById('cfgPhoneId').value,
+        access_token: document.getElementById('cfgToken').value,
+        services_offered: document.getElementById('cfgServices').value,
+        pricing_model_details: document.getElementById('cfgPricing').value,
+        guardrails_and_faqs: document.getElementById('cfgGuardrails').value,
+        is_autonomous_mode: document.getElementById('cfgAutonomous').checked
+      };
+      fetch("{% url 'whatsapp_crm:api_save_config' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
+        body: JSON.stringify(payload)
+      })
+        .then(r => r.json())
+        .then(data => {
+          alert(data.message || 'Saved');
+          closeConfigModal();
+        });
+    }
+
+    function getCsrf() {
+      return document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '';
+    }
+
+    function waUpdateCharCount() {
+      const box = document.getElementById('cfgServices');
+      const countEl = document.getElementById('waNotesCharCount');
+      const memEl = document.getElementById('waBrainMemoryStatus');
+      const len = box ? box.value.length : 0;
+      if (countEl) countEl.innerText = `${len} characters`;
+      if (memEl) memEl.innerText = len > 0 ? `Knowledge loaded (${len} chars)` : 'Empty (no knowledge loaded)';
+    }
+
+    function waSwitchModalTab(tab) {
+      const learn = document.getElementById('waTabLearn');
+      const settings = document.getElementById('waTabSettings');
+      const learnBtn = document.getElementById('waTabLearnBtn');
+      const settingsBtn = document.getElementById('waTabSettingsBtn');
+      if (tab === 'learn') {
+        learn.classList.remove('hidden');
+        settings.classList.add('hidden');
+        learnBtn.className = 'px-3.5 py-2 font-bold rounded-t-lg border border-b-0 border-slate-200 bg-white text-slate-900 -mb-px';
+        settingsBtn.className = 'px-3.5 py-2 font-semibold rounded-t-lg text-slate-500 hover:text-slate-800';
+      } else {
+        learn.classList.add('hidden');
+        settings.classList.remove('hidden');
+        settingsBtn.className = 'px-3.5 py-2 font-bold rounded-t-lg border border-b-0 border-slate-200 bg-white text-slate-900 -mb-px';
+        learnBtn.className = 'px-3.5 py-2 font-semibold rounded-t-lg text-slate-500 hover:text-slate-800';
+      }
+    }
+
+    function waSwitchLearnMode(mode) {
+      const pBox = document.getElementById('waLearnModePrompt');
+      const fBox = document.getElementById('waLearnModePdf');
+      const pBtn = document.getElementById('waModePromptBtn');
+      const fBtn = document.getElementById('waModePdfBtn');
+      if (mode === 'prompt') {
+        pBox.classList.remove('hidden');
+        fBox.classList.add('hidden');
+        pBtn.className = 'px-3.5 py-1.5 rounded-full font-bold bg-slate-900 text-white text-xs';
+        fBtn.className = 'px-3.5 py-1.5 rounded-full font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs';
+      } else {
+        pBox.classList.add('hidden');
+        fBox.classList.remove('hidden');
+        fBtn.className = 'px-3.5 py-1.5 rounded-full font-bold bg-slate-900 text-white text-xs';
+        pBtn.className = 'px-3.5 py-1.5 rounded-full font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs';
+      }
+    }
+
+    function waLoadFileIntoBrain(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const box = document.getElementById('cfgServices');
+        if (box) {
+          box.value = (box.value ? box.value + String.fromCharCode(10, 10) : '') + e.target.result;
+          waUpdateCharCount();
+          waSwitchLearnMode('prompt');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function waStructureNotes() {
+      const box = document.getElementById('cfgServices');
+      if (!box || !box.value.trim()) {
+        alert('Please enter or load some business notes first.');
+        return;
+      }
+      const orig = box.value;
+      box.disabled = true;
+      fetch("{% url 'whatsapp_crm:api_summarize_notes' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
+        body: JSON.stringify({ notes: orig })
+      })
+        .then(r => r.json())
+        .then(data => {
+          box.disabled = false;
+          if (data.structured) {
+            box.value = data.structured;
+            waUpdateCharCount();
+          }
+        })
+        .catch(() => { box.disabled = false; });
+    }
+
+    function waClearPromptText() {
+      const box = document.getElementById('cfgServices');
+      if (!box) return;
+      if (box.value.trim() && !confirm('Clear the AI Knowledge & Brain text?')) return;
+      box.value = '';
+      waUpdateCharCount();
+    }
+
+    function waInsertSamplePrompt() {
+      const box = document.getElementById('cfgServices');
+      if (!box) return;
+      const sample = [
+        'Business Name: Acme Services & Solutions',
+        'Business Type: B2B Services, Consulting & Customer Support',
+        '',
+        'Services & Pricing:',
+        '- Starter Plan: $49/month (Core features & standard support)',
+        '- Pro Plan: $149/month (Advanced workflows & priority support)',
+        '- Enterprise / Custom: Custom quote after a 30-minute discovery call',
+        '',
+        'Operational Hours & Policies:',
+        '- Business Hours: Monday to Friday, 9:00 AM - 6:00 PM',
+        '- Response SLA: Within 2 hours during business hours',
+        '',
+        'Safety Guardrails:',
+        '- Never promise custom discounts or fixed delivery dates without team approval.',
+        '- Escalate billing disputes, refunds, or urgent complaints to a human manager.'
+      ].join(String.fromCharCode(10));
+      if (box.value.trim() && !confirm('Replace current notes with the sample template?')) return;
+      box.value = sample;
+      waUpdateCharCount();
+    }
+
+    function setAutonomousMode(isAuto) {
+      const badge = document.getElementById('waModeBadge');
+      if (badge) badge.textContent = isAuto ? 'Autonomous Mode' : 'Manual Review Mode';
+      const cb = document.getElementById('cfgAutonomous');
+      const autoBtn = document.getElementById('waBtnAutoMode');
+      const manBtn = document.getElementById('waBtnManualMode');
+      if (cb) cb.checked = isAuto;
+      if (autoBtn && manBtn) {
+        autoBtn.className = isAuto
+          ? 'px-2.5 py-1 rounded-md transition bg-red-600 text-white shadow-sm'
+          : 'px-2.5 py-1 rounded-md transition text-slate-600 hover:text-slate-900';
+        manBtn.className = !isAuto
+          ? 'px-2.5 py-1 rounded-md transition bg-amber-500 text-white shadow-sm'
+          : 'px-2.5 py-1 rounded-md transition text-slate-600 hover:text-slate-900';
+      }
+      fetch("{% url 'whatsapp_crm:api_save_config' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
+        body: JSON.stringify({ is_autonomous_mode: isAuto })
+      });
+    }
+
+    let _lastRenderedMsgCount = -1;
+    function refreshActiveChat(force) {
+      if (!activeLeadId) return;
+      fetch("{% url 'whatsapp_crm:api_lead_messages' %}?lead_id=" + encodeURIComponent(activeLeadId))
+        .then(r => r.json())
+        .then(data => {
+          const msgs = data.messages || [];
+          if (!force && msgs.length === _lastRenderedMsgCount) return;
+          _lastRenderedMsgCount = msgs.length;
+          const box = document.getElementById('chatMessages');
+          if (!box) return;
+          box.innerHTML = '';
+          msgs.forEach(m => {
+            const isOut = m.direction === 'outbound';
+            const wrap = document.createElement('div');
+            wrap.className = isOut ? 'flex items-start justify-end' : 'flex items-start';
+            const bubble = document.createElement('div');
+            bubble.className = isOut
+              ? 'bg-[#d9fdd3] p-3 rounded-lg rounded-tr-none shadow-sm text-xs leading-relaxed text-slate-800 max-w-[80%] border border-emerald-100'
+              : 'bg-white p-3 rounded-lg rounded-tl-none shadow-sm text-xs leading-relaxed text-slate-800 max-w-[80%] border border-slate-100';
+            const head = document.createElement('div');
+            head.className = 'text-[10px] font-bold mb-1 ' + (isOut ? 'text-emerald-700' : 'text-[#008069]');
+            head.innerText = isOut ? (m.is_ai ? '🤖 AI Receptionist' : 'You') : (data.contact_name || 'Customer');
+            const body = document.createElement('div');
+            body.innerText = m.body;
+            const time = document.createElement('div');
+            time.className = 'text-[9px] text-slate-400 mt-1 text-right';
+            time.innerText = m.time;
+            bubble.appendChild(head);
+            bubble.appendChild(body);
+            bubble.appendChild(time);
+            wrap.appendChild(bubble);
+            box.appendChild(wrap);
+          });
+          box.scrollTop = box.scrollHeight;
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (activeLeadId) {
+        const card = document.getElementById('leadCard-' + activeLeadId);
+        if (card) {
+          document.getElementById('threadName').innerText = card.getAttribute('data-name');
+          document.getElementById('crmLeadName').innerText = card.getAttribute('data-name');
+          document.getElementById('threadPhone').innerText = card.getAttribute('data-phone');
+          document.getElementById('crmLeadPhone').innerText = card.getAttribute('data-phone');
+          document.getElementById('crmLeadCompany').innerText = card.getAttribute('data-company') || card.getAttribute('data-phone');
+        }
+        refreshActiveChat(true);
+      }
+      setInterval(() => refreshActiveChat(false), 5000);
+    });
+    function waSwitchModalTab(tab) {
+      const tabs = { learn: 'waTabLearn', templates: 'waTabTemplates', settings: 'waTabSettings' };
+      const btns = { learn: 'waTabLearnBtn', templates: 'waTabTemplatesBtn', settings: 'waTabSettingsBtn' };
+      Object.keys(tabs).forEach(k => {
+        const el = document.getElementById(tabs[k]);
+        const btn = document.getElementById(btns[k]);
+        if (el) el.classList.toggle('hidden', k !== tab);
+        if (btn) {
+          if (k === tab) {
+            btn.className = 'px-3.5 py-2 font-bold rounded-t-lg border border-b-0 border-slate-200 bg-white text-slate-900 -mb-px';
+          } else {
+            btn.className = 'px-3.5 py-2 font-semibold rounded-t-lg text-slate-500 hover:text-slate-800';
+          }
+        }
+      });
+      if (tab === 'templates') waRenderModalTemplates();
+    }
+    function waSetTplSource(mode) {
+      const cCard = document.getElementById('waTplSrcCustomCard');
+      const pCard = document.getElementById('waTplSrcPdfCard');
+      const pdfBox = document.getElementById('waTplPdfBox');
+      if (mode === 'pdf') {
+        document.getElementById('waTplSrcPdf').checked = true;
+        pCard.classList.add('border-[#008069]', 'bg-emerald-50/40');
+        cCard.classList.remove('border-[#008069]', 'bg-emerald-50/40');
+        if (pdfBox) pdfBox.classList.remove('hidden');
+      } else {
+        document.getElementById('waTplSrcCustom').checked = true;
+        cCard.classList.add('border-[#008069]', 'bg-emerald-50/40');
+        pCard.classList.remove('border-[#008069]', 'bg-emerald-50/40');
+        if (pdfBox) pdfBox.classList.add('hidden');
+      }
+    }
+    function waLoadModalTemplatePdf(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const text = (e.target.result || '').toString().slice(0, 1500);
+        document.getElementById('waTplNameInput').value = file.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+        document.getElementById('waTplMsgInput').value = text || `Hi {name}, check out our latest update from ${file.name}!`;
+      };
+      reader.readAsText(file);
+    }
+    function waSaveModalTemplate() {
+      const template_name = document.getElementById('waTplNameInput').value.trim() || 'custom_broadcast';
+      const message = document.getElementById('waTplMsgInput').value.trim();
+      if (!message) { alert('Please enter a Template Message.'); return; }
+      const tpls = getWaCampaignTemplates();
+      tpls.push({ template_name, message });
+      localStorage.setItem('wa_campaign_templates', JSON.stringify(tpls));
+      document.getElementById('waTplNameInput').value = '';
+      document.getElementById('waTplMsgInput').value = '';
+      waRenderModalTemplates();
+    }
+    function waRenderModalTemplates() {
+      const box = document.getElementById('waModalSavedTemplatesList');
+      if (!box) return;
+      const tpls = getWaCampaignTemplates();
+      if (!tpls.length) {
+        box.innerHTML = '<span class="text-[11px] text-slate-400">No saved templates yet.</span>';
+        return;
+      }
+      box.innerHTML = tpls.map((t, i) => `
+        <span class="inline-flex items-center gap-1.5 bg-white border border-slate-300 rounded-full px-3 py-1 text-[11px]">
+          <button type="button" onclick="waLoadModalTemplate(${i})" class="font-semibold text-slate-800 hover:text-[#008069]">📋 ${t.template_name}</button>
+          <button type="button" onclick="deleteWaCampaignTemplate(${i}); waRenderModalTemplates();" class="text-slate-400 hover:text-red-500 font-bold">&times;</button>
+        </span>
+      `).join('');
+    }
+    function waLoadModalTemplate(idx) {
+      const t = getWaCampaignTemplates()[idx];
+      if (!t) return;
+      document.getElementById('waTplNameInput').value = t.template_name;
+      document.getElementById('waTplMsgInput').value = t.message;
+    }
+    function getWaCampaignTemplates() {
+      try { return JSON.parse(localStorage.getItem('wa_campaign_templates') || '[]'); }
+      catch (e) { return []; }
+    }
+    function renderWaCampaignTemplates() {
+      const box = document.getElementById('campSavedTemplatesList');
+      if (!box) return;
+      const tpls = getWaCampaignTemplates();
+      if (!tpls.length) {
+        box.innerHTML = '<span class="text-[11px] text-slate-400">No saved templates yet. Fill Template Name &amp; Message below and click "Save as Template".</span>';
+        return;
+      }
+      box.innerHTML = tpls.map((t, i) => `
+        <span class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-full px-2.5 py-0.5 text-[11px]">
+          <button type="button" onclick="applyWaCampaignTemplate(${i})" class="font-semibold text-slate-800 hover:text-[#008069]">📋 ${t.template_name}</button>
+          <button type="button" onclick="deleteWaCampaignTemplate(${i})" class="text-slate-400 hover:text-red-500 font-bold">&times;</button>
+        </span>
+      `).join('');
+    }
+    function saveWaCampaignTemplate() {
+      const template_name = document.getElementById('campTemplateInput').value.trim() || 'custom_broadcast';
+      const message = document.getElementById('campMessageInput').value.trim();
+      if (!message) { alert('Enter a Broadcast Message first to save as a template.'); return; }
+      const tpls = getWaCampaignTemplates();
+      tpls.push({ template_name, message });
+      localStorage.setItem('wa_campaign_templates', JSON.stringify(tpls));
+      renderWaCampaignTemplates();
+    }
+    function applyWaCampaignTemplate(idx) {
+      const t = getWaCampaignTemplates()[idx];
+      if (!t) return;
+      document.getElementById('campTemplateInput').value = t.template_name;
+      document.getElementById('campMessageInput').value = t.message;
+    }
+    function deleteWaCampaignTemplate(idx) {
+      const tpls = getWaCampaignTemplates();
+      tpls.splice(idx, 1);
+      localStorage.setItem('wa_campaign_templates', JSON.stringify(tpls));
+      renderWaCampaignTemplates();
+    }
+    function toggleAllCampaignLeads(master) {
+      document.querySelectorAll('.camp-lead-checkbox').forEach(cb => cb.checked = master.checked);
+    }
+    function setCampaignTemplateSource(mode) {
+      const customCard = document.getElementById('campSrcCustomCard');
+      const pdfCard = document.getElementById('campSrcPdfCard');
+      const customRadio = document.getElementById('campSrcCustom');
+      const pdfRadio = document.getElementById('campSrcPdf');
+      const pdfBox = document.getElementById('campPdfUploadBox');
+      if (mode === 'pdf') {
+        pdfRadio.checked = true;
+        pdfCard.classList.add('border-[#008069]', 'bg-emerald-50/40');
+        customCard.classList.remove('border-[#008069]', 'bg-emerald-50/40');
+        if (pdfBox) pdfBox.classList.remove('hidden');
+      } else {
+        customRadio.checked = true;
+        customCard.classList.add('border-[#008069]', 'bg-emerald-50/40');
+        pdfCard.classList.remove('border-[#008069]', 'bg-emerald-50/40');
+        if (pdfBox) pdfBox.classList.add('hidden');
+      }
+    }
+    function loadCampaignPdfText(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const text = (e.target.result || '').toString().slice(0, 1500);
+        document.getElementById('campTemplateInput').value = file.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+        document.getElementById('campMessageInput').value = text || `Hi {name}, check out our latest update from ${file.name}!`;
+      };
+      reader.readAsText(file);
+    }
+    function launchNewCampaign() {
+      document.getElementById('campNameInput').value = '';
+      document.getElementById('campTemplateInput').value = 'custom_broadcast';
+      document.getElementById('campMessageInput').value = '';
+      const selectAll = document.getElementById('campSelectAllLeads');
+      if (selectAll) selectAll.checked = false;
+      document.querySelectorAll('.camp-lead-checkbox').forEach(cb => cb.checked = false);
+      renderWaCampaignTemplates();
+      document.getElementById('newCampaignModal').classList.remove('hidden');
+    }
+    function closeNewCampaignModal() {
+      document.getElementById('newCampaignModal').classList.add('hidden');
+    }
+    function submitNewCampaign() {
+      const name = document.getElementById('campNameInput').value.trim();
+      const template_name = document.getElementById('campTemplateInput').value.trim() || 'custom_broadcast';
+      const message = document.getElementById('campMessageInput').value.trim();
+      const lead_ids = Array.from(document.querySelectorAll('.camp-lead-checkbox:checked')).map(cb => cb.value);
+      if (!name || !message) {
+        alert('Please enter both a Campaign Name and a Broadcast Message.');
+        return;
+      }
+      const btn = document.getElementById('campSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Launching...';
+      fetch("{% url 'whatsapp_crm:api_create_campaign' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
+        body: JSON.stringify({ name, template_name, message, lead_ids })
+      })
+        .then(r => r.json())
+        .then(d => {
+          closeNewCampaignModal();
+          location.reload();
+        })
+        .catch(err => {
+          btn.disabled = false;
+          btn.textContent = '🚀 Launch Campaign';
+          alert('Failed to create campaign: ' + err);
+        });
+    }
+    function viewCampaignDetails(name, tpl, recipients, delivered, replied, status, msg) {
+      document.getElementById('cdName').textContent = name;
+      document.getElementById('cdTpl').textContent = tpl;
+      document.getElementById('cdRecipients').textContent = recipients;
+      document.getElementById('cdDelivered').textContent = delivered;
+      document.getElementById('cdReplied').textContent = replied;
+      document.getElementById('cdStatus').textContent = status;
+      document.getElementById('cdMsg').textContent = msg || '(No message content)';
+      document.getElementById('campaignDetailsModal').classList.remove('hidden');
+    }
+    function closeCampaignDetailsModal() {
+      document.getElementById('campaignDetailsModal').classList.add('hidden');
+    }
+  </script>
+
+  <!-- Campaign Details Modal -->
+  <div id="campaignDetailsModal"
+    class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+        <h3 class="font-bold text-sm text-slate-900">📊 Campaign Summary: <span id="cdName"
+            class="text-[#008069]"></span></h3>
+        <button onclick="closeCampaignDetailsModal()"
+          class="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
+          <div><span class="text-slate-500 block">Template</span><span id="cdTpl"
+              class="font-mono font-semibold text-slate-800"></span></div>
+          <div><span class="text-slate-500 block">Status</span><span id="cdStatus"
+              class="font-bold text-emerald-700"></span></div>
+          <div><span class="text-slate-500 block">Recipients</span><span id="cdRecipients"
+              class="font-bold text-slate-900"></span></div>
+          <div><span class="text-slate-500 block">Delivered / Replied</span><span
+              class="font-bold text-emerald-600"><span id="cdDelivered"></span> / <span id="cdReplied"
+                class="text-amber-600"></span></span></div>
+        </div>
+        <div>
+          <span class="font-semibold text-slate-700 block mb-1">Broadcast Message</span>
+          <div id="cdMsg" class="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 whitespace-pre-wrap">
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
+        <button onclick="closeCampaignDetailsModal()"
+          class="px-4 py-1.5 rounded-lg bg-[#008069] text-white text-xs font-bold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Launch New Campaign Modal -->
+  <div id="newCampaignModal"
+    class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div
+      class="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center bg-slate-50 shrink-0">
+        <h3 class="font-bold text-sm text-slate-900">🚀 Launch New Outbound Campaign</h3>
+        <button onclick="closeNewCampaignModal()"
+          class="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-4 text-xs overflow-y-auto custom-scroll">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Campaign Name</label>
+          <input id="campNameInput" type="text" placeholder="e.g. Q4 Product Promo"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-[#008069]" />
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+          <div class="flex justify-between items-center">
+            <span class="font-semibold text-slate-700">📋 Saved Templates</span>
+            <button type="button" onclick="saveWaCampaignTemplate()"
+              class="text-[11px] font-semibold text-[#008069] hover:underline">💾 Save Current as Template</button>
+          </div>
+          <div id="campSavedTemplatesList" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Template Name</label>
+          <input id="campTemplateInput" type="text" value="custom_broadcast"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono focus:outline-none focus:border-[#008069]" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Broadcast Message</label>
+          <textarea id="campMessageInput" rows="3" placeholder="Enter your WhatsApp broadcast message..."
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-[#008069]"></textarea>
+        </div>
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="font-semibold text-slate-700">Add Leads to Campaign</label>
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+              <input id="campSelectAllLeads" type="checkbox" onchange="toggleAllCampaignLeads(this)" /> Select All
+            </label>
+          </div>
+          <div class="border border-slate-200 rounded-lg max-h-36 overflow-y-auto divide-y divide-slate-100">
+            {% for l in leads %}
+            <label class="flex items-center justify-between px-3 py-2 hover:bg-slate-50 cursor-pointer">
+              <span class="flex items-center gap-2">
+                <input type="checkbox" value="{{ l.id }}" class="camp-lead-checkbox" />
+                <span class="font-semibold text-slate-800">{{ l.contact_name }}</span>
+              </span>
+              <span class="text-[11px] text-slate-400 font-mono">{{ l.phone_number }}</span>
+            </label>
+            {% empty %}
+            <div class="p-3 text-center text-slate-400 text-[11px]">No leads available yet.</div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
+        <button onclick="closeNewCampaignModal()"
+          class="px-3.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100">Cancel</button>
+        <button id="campSubmitBtn" onclick="submitNewCampaign()"
+          class="px-4 py-1.5 rounded-lg bg-[#008069] hover:bg-[#00705a] text-white text-xs font-bold shadow-sm">🚀
+          Launch Campaign</button>
+      </div>
+    </div>
+  </div>
+  <script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js"></script>
+  <script>
+    function updateLeadStage(leadId, stage) {
+      fetch("{% url 'whatsapp_crm:api_mark_won' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
+        body: JSON.stringify({ lead_id: leadId, stage: stage })
+      })
+        .then(r => r.json())
+        .then(d => {
+          if (d.status === 'success') location.reload();
+        });
+    }
+    function filterByStage(stage) {
+      document.querySelectorAll('.lead-card').forEach(card => {
+        const s = (card.getAttribute('data-stage') || '').toLowerCase();
+        card.style.display = (stage === 'all' || s === stage) ? '' : 'none';
+      });
+      document.querySelectorAll('button[onclick^="filterByStage("]').forEach(btn => {
+        const active = btn.getAttribute('onclick').includes("'" + stage + "'");
+        btn.className = active
+          ? 'px-2.5 py-1 bg-[#008069] text-white rounded-full font-medium shrink-0'
+          : 'px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-full shrink-0';
+      });
+    }
+    function markAsWon() {
+      if (!activeLeadId) return;
+      fetch("{% url 'whatsapp_crm:api_mark_won' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
+        body: JSON.stringify({ lead_id: activeLeadId })
+      })
+        .then(r => r.json())
+        .then(d => {
+          if (d.status === 'success') location.reload();
+        });
+    }
+    function sendTestOtp() {
+      const phone = document.getElementById('waTestOtpPhone').value.trim();
+      if (!phone) { alert('Enter a phone number (e.g. 916364348585)'); return; }
+      fetch("{% url 'whatsapp_crm:api_send_otp' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
+        body: JSON.stringify({ phone })
+      })
+        .then(r => r.json())
+        .then(d => alert(d.status === 'success' ? 'OTP sent! Code: ' + d.otp : 'Failed: ' + (d.message || JSON.stringify(d.meta_response))));
+    }
+    let _embeddedSignupInfo = { waba_id: '', phone_number_id: '' };
+    window.fbAsyncInit = function () {
+      if (window.FB && "{{ meta_app_id|default:'' }}") {
+        FB.init({ appId: "{{ meta_app_id|default:'' }}", autoLogAppEvents: true, xfbml: true, version: 'v21.0' });
+      }
+    };
+    window.addEventListener('message', (event) => {
+      if (event.origin !== 'https://www.facebook.com' && event.origin !== 'https://web.facebook.com') return;
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'WA_EMBEDDED_SIGNUP' && data.event === 'FINISH') {
+          _embeddedSignupInfo.phone_number_id = data.data?.phone_number_id || '';
+          _embeddedSignupInfo.waba_id = data.data?.waba_id || '';
+        }
+      } catch (e) { }
+    });
+    function launchEmbeddedSignup() {
+      const configId = "{{ meta_embedded_config_id|default:'' }}";
+      if (!configId || !window.FB) {
+        alert('Meta Embedded Signup is not configured yet. Add META_APP_ID, META_APP_SECRET, and META_EMBEDDED_CONFIG_ID to .env.');
+        return;
+      }
+      FB.login(function (response) {
+        if (response.authResponse && (response.authResponse.code || response.authResponse.accessToken)) {
+          fetch("{% url 'whatsapp_crm:api_embedded_signup' %}", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrf() },
+            body: JSON.stringify({
+              code: response.authResponse.code || '',
+              access_token: response.authResponse.accessToken || '',
+              waba_id: _embeddedSignupInfo.waba_id,
+              phone_number_id: _embeddedSignupInfo.phone_number_id
+            })
+          })
+            .then(r => r.json())
+            .then(d => {
+              alert(d.message || 'Connected!');
+              if (d.status === 'success') location.reload();
+            });
+        } else {
+          alert('Facebook login did not return an auth code. Status: ' + (response.status || 'unknown'));
+        }
+      }, {
+        config_id: configId,
+        response_type: 'code',
+        override_default_response_type: true,
+        extras: { setup: {} }
+      });
+    }
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: whatsapp-receptionist
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python manage.py migrate
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: "*"
+      - key: WHATSAPP_WEBHOOK_VERIFY_TOKEN
+        value: "wh_secret_verify_token_2026"
